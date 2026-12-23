@@ -1,21 +1,25 @@
+import {watchViewport} from './viewport.mjs';
 import {preferences} from './quality.mjs';
 
 const get=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 const coarse=matchMedia('(pointer: coarse)');
 const forced=params.get('touch')==='1';
+const refresh=watchViewport(window,document.body);
 let touched=false;
 function layout() {
   document.body.classList.toggle('touch',forced || touched || coarse.matches);
+  refresh();
 }
 function reveal(e) {
-  if(e.pointerType==='touch' || e.type==='touchstart') {
+  if(!touched && (e.pointerType==='touch' || e.type==='touchstart')) {
     touched=true;
     layout();
   }
 }
 layout();
-coarse.addEventListener('change',layout);
+if(coarse.addEventListener)coarse.addEventListener('change',layout);
+else coarse.addListener(layout);
 window.addEventListener('pointerdown',reveal,true);
 window.addEventListener('touchstart',reveal,{capture:true,passive:true});
 for(const event of ['gesturestart','gesturechange','contextmenu','selectstart','dblclick']) {

@@ -1,3 +1,4 @@
+import {visibleSize} from './viewport.mjs';
 import {touchControls} from './touch.mjs';
 import { controls, defaults, REST, HZ } from './physics.mjs';
 import {clock} from './race.mjs';
@@ -42,6 +43,7 @@ export function setupUI(recording, replay, capture, game) {
     game.settings(prefs);
     function showOptions(open) {
       options.hidden=!open;
+      document.body.classList.toggle('settings-open',open);
       get('settingsButton').setAttribute('aria-expanded',String(open));
     }
     get('settingsButton').onclick=()=>showOptions(options.hidden);
@@ -71,7 +73,7 @@ export function setupUI(recording, replay, capture, game) {
     }
     get('mute').onclick=mute;
     if(get('steer').addEventListener) {
-      touch=touchControls(get,()=>!replay && ['drive','count'].includes(r.phase));
+      touch=touchControls(get,()=>isTouch() && !replay && ['drive','count'].includes(r.phase));
     }
     get('again').onclick=()=>{r.phase='title';start();};
     get('export').onclick=()=>get('save').click();
@@ -91,11 +93,14 @@ export function setupUI(recording, replay, capture, game) {
     window.addEventListener('blur',interrupt);
     window.addEventListener('pagehide',interrupt);
     document.addEventListener?.('visibilitychange',()=>{if(document.hidden)interrupt();});
-    window.addEventListener('resize',()=>{
+    function onResize() {
       if(!isTouch())return;
-      if(window.innerHeight>window.innerWidth)interrupt();
+      const {width,height}=visibleSize(window);
+      if(height>=width)interrupt();
       else release();
-    });
+    }
+    window.addEventListener('resize',onResize);
+    window.addEventListener('gameviewport',onResize);
     window.addEventListener('orientationchange',release);
   }
   function toggle() {
@@ -188,6 +193,7 @@ export function setupUI(recording, replay, capture, game) {
       const result=r.phase==='finish' && state.tick-r.finishTick>=90;
       const paused=r.phase==='pause',title=r.phase==='title',menu=title || paused || result;
       document.body.classList.toggle('menu',menu);
+      document.body.classList.toggle('paused',paused);
       document.body.classList.toggle('result',result);
       get('screen').hidden=!menu;
       get('countdown').hidden=r.phase!=='count' && !(r.phase==='drive' && !replay && state.tick<40);

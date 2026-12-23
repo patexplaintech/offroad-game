@@ -277,8 +277,12 @@ export async function start(params,context,choice,progress) {
       }
     });
   }
-  window.addEventListener('resize',resize);
-  window.visualViewport?.addEventListener('resize',resize);
+  function desktopResize() {
+    if(!document.body.classList.contains('touch'))resize();
+  }
+  window.addEventListener('gameviewport',resize);
+  window.addEventListener('resize',desktopResize);
+  window.visualViewport?.addEventListener('resize',desktopResize);
   resize();
   // Complete first-use shader work before releasing the race clock.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));

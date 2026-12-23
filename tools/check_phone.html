@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Black Pass touch layout checks</title>
+<style>
+  body { margin:24px; background:#102020; color:#f1f5eb; font:16px/1.5 monospace }
+  iframe { position:absolute; left:0; top:0; border:0; opacity:0; pointer-events:none }
+  pre { white-space:pre-wrap }
+</style>
+<pre>Measuring touch layouts…</pre>
+<iframe title="Game interface under test"></iframe>
+<script type="module">
+// Use the shipped HTML, styles and UI in a resizable frame. Skip the GPU
+// and the game loop so all menu states can be inspected synchronously.
+const frame=document.querySelector('iframe'),report=document.querySelector('pre');
+const html=await (await fetch('../index.html')).text();
+const loaded=new Promise(resolve=>frame.onload=resolve);
+frame.srcdoc=html.replace('<head>','<head><base href="../">').replace('src="./boot.mjs">',`>
+  import {watchViewport} from './viewport.mjs';
+  import {setupUI} from './ui.mjs';
+  import {race} from './race.mjs';
+  document.body.classList.add('touch');
+  document.getElementById('loader').hidden=true;
+  const r=race(true);
+  r.best={time:8135};
+  const ui=setupUI({},null,true,{race:r,settings(){},audio:{unlock(){}}});
+  window.sample=ui.sample;
+  // Synthetic events have no active OS pointer to capture.
+  document.getElementById('view').setPointerCapture=()=>{};
+  window.measure=watchViewport(window,document.body);
+  window.bars=watchViewport(Object.assign(new EventTarget(),{
+    innerWidth:844,innerHeight:420,visualViewport:Object.assign(new EventTarget(),{width:844,height:340})
+  }),document.body);
+  window.show=phase=>{
+    Object.assign(r,{phase,finishTick:100,splits:[1999,4000,6010]});
+    ui.draw({s:950,tick:300,velocity:{x:0,z:15},wheels:[],speed:15,onRoad:false},{});
+  };
+`);
+await loaded;
+const doc=frame.contentDocument,win=frame.contentWindow;
+const el=id=>doc.getElementById(id), box=id=>el(id).getBoundingClientRect();
+const lines=['Viewport    Safe  Steering  Gas       Brake     Hand   Pause  Menu   Checks'],errors=[];
+for(const [w,h,layoutHeight=h] of [[640,280],[667,331],[800,304],[844,340],[844,390],[915,356],[932,370],[1024,690],[1180,740],[390,664],[844,340,420]]) {
+  frame.width=w; frame.height=layoutHeight;
+  frame.getBoundingClientRect();
+  if(layoutHeight===h)win.measure();else win.bars();
+  for(const safe of [false,true]){
+    const side=safe && w>h?47:0, bottom=safe?(w>h?21:34):0, top=safe && h>w?47:0;
+    for(const [key,n] of Object.entries({left:side,right:side,bottom,top}))
+      doc.body.style.setProperty('--safe-'+key,n+'px');
+    const issues=[];
+    function expect(ok,message) {if(!ok)issues.push(message);}
+    function check(ids) {
+      const visible=[];
+      for(const id of ids) {
+        const b=box(id);
+        if(!b.width || !b.height)continue;
+        expect(b.left>=side && b.right<=w-side && b.top>=top && b.bottom<=h-bottom,id+' outside');
+        for(const other of visible) {
+          const a=box(other);
+          expect(a.right<=b.left || a.left>=b.right || a.bottom<=b.top || a.top>=b.bottom,other+'/'+id+' overlap');
+        }
+        if(el(id).matches('button,input,select')) {
+          expect(el(id).contains(doc.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),id+' blocked');
+        }
+        visible.push(id);
+      }
+    }
+    const size=id=>Math.round(box(id).width)+'×'+Math.round(box(id).height);
+    expect(box('view').width===w && box('view').height===h,'canvas');
+    win.show('drive');
+    const row=[w+'×'+h+(layoutHeight===h?'':'*'),safe?'yes':'no'];
+    if(h>w){
+      expect(box('rotate').width===w && box('rotate').height===h && doc.elementFromPoint(50,h-50)===el('rotate'),'rotation prompt');
+      row.push('rotate');
+    } else {
+      check(['steer','brake','throttle','handbrake','recover','mute','pause','cue','speed','mode','timer','stage']);
+      for(const [id,width,height] of [['throttle',96,104],['brake',84,92],['steer',w>=800 || !safe?250:200,84],['handbrake',100,56],['recover',52,52],['mute',52,52],['pause',52,52]]){
+        const b=box(id);
+        expect(b.width>=width && b.height>=height,id+' undersized');
+      }
+      expect(box('throttle').left-box('brake').right>=12,'pedal gap');
+      expect(doc.elementFromPoint(12,h*.55)===el('view'),'steering blocked');
+      expect(doc.elementFromPoint(box('brake').left-8,h-60)===el('view'),'pedal edge blocked');
+      const finger=(type,pointerId,clientX,clientY)=>{
+        const target=doc.elementFromPoint(clientX,clientY);
+        target.dispatchEvent(new win.PointerEvent(type,{pointerId,clientX,clientY,bubbles:true,cancelable:true}));
+      };
+      const contacts=[[1,12,h*.55],[2,box('throttle').right+7,h-60],[3,box('handbrake').left-9,box('handbrake').top+20]];
+      for(const contact of contacts)finger('pointerdown',...contact);
+      const held=win.sample();
+      expect(held.steer===-1 && held.drive===1 && held.handbrake,'contact missed');
+      for(const contact of contacts)finger('pointerup',...contact);
+      const released=win.sample();
+      expect(!released.steer && !released.drive && !released.handbrake,'stuck input');
+      row.push(...['steer','throttle','brake'].map(size),Math.round(box('handbrake').height),Math.round(box('pause').width));
+      for(const phase of ['title','pause','finish']) {
+        win.show(phase);
+        function menu() {
+          const screen=el('screen');
+          expect(box('screen').width===w && box('screen').height===h,'menu viewport');
+          expect(screen.scrollHeight<=h && screen.scrollWidth<=w,phase+' scroll');
+          expect(box('go').height>=48 && box('headline').width>0,phase+' missing actions');
+          check(['eyebrow','summary','headline','splits','go','again','settingsButton','touchTips','options']);
+          if(!el('options').hidden)check(['quality','volume','shake']);
+        }
+        menu();
+        if(phase!=='finish') {
+          el('settingsButton').click();
+          menu();
+          el('settingsButton').click();
+        }
+      }
+      row.push(Math.round(parseFloat(win.getComputedStyle(el('go')).fontSize))+'px');
+    }
+    const result=[...new Set(issues)].join(', ');
+    if(result)errors.push(w+'×'+h+' '+result);
+    lines.push(row.map((v,i)=>String(v).padEnd([12,6,10,10,10,7,7,7][i])).join('')+(result||'OK'));
+  }
+}
+frame.remove();
+report.textContent=lines.join('\n')+'\n* Browser bars leave 340 visible pixels in a 420 px layout viewport.\n'+(errors.length?errors.length+' failed':'All layouts passed');
+if(errors.length)throw Error(errors.join('\n'));
+</script>

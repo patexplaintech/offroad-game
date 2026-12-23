@@ -1,13 +1,34 @@
-// Each pointer owns either the steering strip or the pedal bank until release.
-// Capture keeps events coming outside a button. Hit testing releases pressure
-// immediately in the gap and lets one thumb slide between gas and brake.
+// The canvas receives near misses. Buttons, menus and the rotation overlay
+// sit above it and keep their own pointer events.
 export function touchControls(get, enabled) {
-  const steer=get('steer');
+  const steer=get('steer'), view=get('view');
   const pedals=['throttle','brake','handbrake'].map(get);
   const [gas,brake,handbrake]=pedals;
   const fingers=new Map();
   let wheel=0, driver;
-  const contains=(rect,x,y)=>x>=rect.left && x<=rect.right && y>=rect.top && y<=rect.bottom;
+  const contains=(r,x,y)=>x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
+
+  function steeringZone(x,y) {
+    const r=view.getBoundingClientRect();
+    return contains(steer.getBoundingClientRect(),x,y) ||
+      (r && contains(r,x,y) && x<r.left+r.width/2 && y>=r.top+r.height/2);
+  }
+  function pedalAt(x,y) {
+    const screen=view.getBoundingClientRect();
+    if(screen && !contains(screen,x,y))return;
+    // Give the outer edges more forgiveness. Keep an unassigned channel
+    // between neighbours so the same point can never engage both pedals.
+    for(const button of pedals) {
+      const r=button.getBoundingClientRect();
+      const margin=Math.min(24,r.width*.18);
+      const inner=Math.min(4,r.width*.04);
+      const left=button===gas?inner:margin;
+      const right=button===brake?inner:margin;
+      const top=button===handbrake?margin:button===brake?Math.min(12,r.width/7):3;
+      const bottom=button===handbrake?3:margin;
+      if(x>=r.left-left && x<=r.right+right && y>=r.top-top && y<=r.bottom+bottom)return button;
+    }
+  }
   function turn(value) {
     wheel=value;
     steer.style.setProperty('--turn',value);
@@ -25,9 +46,9 @@ export function touchControls(get, enabled) {
       const box=steer.getBoundingClientRect();
       const dx=(x-box.left)/box.width*2-1;
       const amount=Math.min(1,Math.max(0,(Math.abs(dx)-.09)/.61));
-      turn(contains(box,x,y) && amount ? Math.sign(dx)*Math.round(amount*128)/128 : 0);
+      turn(steeringZone(x,y) && amount ? Math.sign(dx)*Math.round(amount*128)/128 : 0);
     } else if(fingers.has(id)) {
-      fingers.set(id,pedals.find(b=>contains(b.getBoundingClientRect(),x,y)));
+      fingers.set(id,pedalAt(x,y));
       highlight();
     }
   }
@@ -35,20 +56,22 @@ export function touchControls(get, enabled) {
     if(driver===e.pointerId) {driver=undefined;turn(0);}
     if(fingers.delete(e.pointerId))highlight();
   }
-  for(const button of [steer,...pedals]) {
-    button.addEventListener('pointerdown',e=>{
-      if(!enabled() || e.button!==0 || (button===steer && driver!==undefined))return;
+  for(const target of [view,steer,...pedals]) {
+    target.addEventListener('pointerdown',e=>{
+      if(!enabled() || e.button!==0)return;
+      const {clientX:x,clientY:y,pointerId:id}=e;
+      const steering=steeringZone(x,y);
+      if(steering ? driver!==undefined : !pedalAt(x,y))return;
       e.preventDefault();
       // A cancelled contact can disappear before capture is established.
-      // Never latch a control unless subsequent events can reach it.
-      try {button.setPointerCapture(e.pointerId);}
+      try {target.setPointerCapture(id);}
       catch(error) {if(error.name==='NotFoundError')return;throw error;}
-      if(button===steer)driver=e.pointerId;
-      else fingers.set(e.pointerId,button);
+      if(steering)driver=id;
+      else fingers.set(id,undefined);
       move(e);
     });
-    button.addEventListener('pointermove',move);
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,release);
+    target.addEventListener('pointermove',move);
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])target.addEventListener(type,release);
   }
   return {
     clear() {driver=undefined;fingers.clear();turn(0);highlight();},
