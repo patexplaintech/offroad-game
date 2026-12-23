@@ -41,6 +41,18 @@ export function bankPoint(s,offset) {
 
 const stoneShader=`
   vec2 axis=worldPt.xz;
+  #ifdef BP_LITE
+  vec2 faceUV=abs(wn.y)>.85?axis:vec2(dot(axis,vec2(.83,.74)),worldPt.y);
+  vec4 face=texture2D(grains,faceUV*.082);
+  vec4 grain=texture2D(grains,faceUV*.53);
+  float stain=face.g;
+  float value=.34+.76*face.r+.59*grain.g+.19*grain.b;
+  vec3 rock=diffuseColor.rgb*value*value;
+  float green=smoothstep(.54,.78,face.r*.72+grain.r*.28+.12*max(0.,wn.y));
+  rock=mix(rock,vec3(.084,.145,.024)*(.38+grain.g),green*plants*max(0.,wn.y));
+  diffuseColor.rgb=mix(diffuseColor.rgb,rock,detail);
+  normal=mat3(viewMatrix)*normalize(wn+(grain.gba-.5)*.37*detail);
+  #else
   // Use a planar projection on cap faces to avoid stretching the grain.
   vec2 uvX=abs(wn.y)>.85?axis:worldPt.zy,uvZ=abs(wn.y)>.85?axis:worldPt.xy;
   float facing=smoothstep(.21,.79,abs(wn.x));
@@ -62,6 +74,7 @@ const stoneShader=`
   diffuseColor.rgb=mix(diffuseColor.rgb,rock,detail);
   vec3 bump=vec3(grain.g,face.b,grain.a)-.5;
   normal=mat3(viewMatrix)*normalize(wn+bump*.42*detail);
+  #endif
 `;
 
 // Extrude a slightly inset footprint. Vertical faces deflect the chassis
@@ -87,7 +100,7 @@ function outcrops(group,u,rng,solids) {
     outgoingLight+=detail*vec3(.033,.048,.061)*rim*stain;
   `);
   mat.flatShading=true;
-  let positions=[],colors=[];
+  let positions=[],colors=[],columns=[];
   function face(a,b,c,f) {
     for(const p of [a,b,c]) {
       positions.push(p[0],p[1],p[2]);
@@ -125,6 +138,9 @@ function outcrops(group,u,rng,solids) {
       }
       last=next;
     }
+    // Remember the two end rings. Lite can span them with one face per
+    // side instead of drawing every bevel along the height of the column.
+    columns.push([positions.length/3,n,steps*3-1]);
     ring(0,1.1,.32);
     for(let b=1;b<=steps;b++) {
       const t=b/steps,bevel=Math.min(.1/steps,r*.095/h),k=1-.1*t+rng()*.11;
@@ -182,8 +198,9 @@ function outcrops(group,u,rng,solids) {
     g.computeVertexNormals();
     const mesh=new T.Mesh(g,mat);
     mesh.castShadow=mesh.receiveShadow=true;
+    mesh.userData.columns=columns;
     group.add(mesh);
-    positions=[];colors=[];
+    positions=[];colors=[];columns=[];
   }
   for(let start=START;start<END;start+=38) {
     if(start===350) rng=random(359);
@@ -389,11 +406,14 @@ export function geology(group,u) {
     if(!range) continue;
     if(mesh.isInstancedMesh) mesh.computeBoundingSphere();
     else mesh.geometry.computeBoundingSphere();
-    batches.push([mesh,mesh.boundingSphere??mesh.geometry.boundingSphere,range]);
+    const liteRange={basalt:136,scree:41,moss:32,grass:0}[kind];
+    batches.push([mesh,mesh.boundingSphere??mesh.geometry.boundingSphere,range,liteRange]);
   }
   group.updatePlants=camera=>{
-    for(const [mesh,sphere,range] of batches)
-      mesh.visible=sphere.distanceToPoint(camera.position)<range;
+    for(const [mesh,sphere,range,liteRange] of batches) {
+      const limit=group.lite ? liteRange : range;
+      mesh.visible=limit>0 && sphere.distanceToPoint(camera.position)<limit;
+    }
   };
   return plantGroup;
 }

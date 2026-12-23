@@ -1,9 +1,11 @@
+import {autoQuality,pixelRatio} from './quality.mjs';
+import {directOutput} from './lite.mjs';
 import {mudCoat} from './mud.mjs';
 import * as THREE from 'three';
 import { buildGround,road,clamp } from './terrain.mjs';
 import { makeTrack } from './track.mjs';
 import {finishPass,wheelSpray} from './effects.mjs';
-import { loadTruck,wetFinishes,bestGhost } from './truck.mjs';
+import { loadTruck,wetFinishes,bestGhost,smallParts,wheelDetail } from './truck.mjs';
 import { turntable } from './turntable.mjs';
 import {weather} from './weather.mjs';
 import {buildPass} from './landscape.mjs';
@@ -22,14 +24,13 @@ async function loadReplay(file) {
   return response.json();
 }
 
-async function start() {
-  const params = new URLSearchParams(location.search);
+export async function start(params,context,choice,progress) {
   const capture = params.get('capture') === '1';
   const studio = params.get('view') === 'truck';
   const wild=studio || params.get('look')!=='grey';
   const renderer = new THREE.WebGLRenderer({
     outputBufferType:wild?THREE.HalfFloatType:THREE.UnsignedByteType,
-    canvas:document.getElementById('view'), antialias:true, preserveDrawingBuffer:capture
+    canvas:context.canvas, context, antialias:true, preserveDrawingBuffer:capture
   });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -39,17 +40,17 @@ async function start() {
   const {camera,follow} = chaseCamera();
   const meter=frameMeter(renderer,params.get('bench')==='1');
   const notice=document.getElementById('notice');
-  const progress=async (message,amount)=>{
-    notice.textContent=message+' · '+amount+'%';
-    notice.style.setProperty('--loaded',amount+'%');
+  async function checkpoint(message,amount) {
+    progress(message,amount);
     await new Promise(resolve=>requestAnimationFrame(resolve));
-  };
-  const loading=loadTruck(params.get('truck')==='box');
-  await progress('Preparing truck',15);
-  const truck=await loading;
+  }
+  await checkpoint('Preparing truck',60);
+  const truck=await loadTruck(params.get('truck')==='box',e=>{
+    progress('Loading truck',60+22*Math.min(1,e.loaded/(e.total || 2209064)));
+  });
   let u,pass,spray,post,mud;
   if(wild) {
-    await progress('Lighting the pass',35);
+    await checkpoint('Lighting the pass',82);
     scene.fog=null;
     renderer.toneMapping=THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure=1.03;
@@ -60,7 +61,6 @@ async function start() {
       spray=wheelSpray(u.grains);
       scene.add(spray.points);
     }
-    post=finishPass(renderer);
   } else if(truck.body) {
     const {RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js');
     const generator=new THREE.PMREMGenerator(renderer), room=new RoomEnvironment();
@@ -87,7 +87,40 @@ async function start() {
     sky.groundColor.set(0x887464);
     sky.intensity=1.32;
   }
-  let run,ui,r,ghost,quality='High',shake=.35,started=false;
+  let run,ui,r,ghost,quality,mode,auto,shake=.35,started=false;
+  let shadows=true,finishing=true;
+  const phone=document.body.classList.contains('touch');
+  const direct=directOutput(scene,phone);
+  const wheels=wheelDetail(truck.root);
+  function applyLevel(level,draw=true) {
+    if(level===quality)return;
+    const lite=level==='Lite',high=level==='High';
+    light.castShadow=!lite && shadows;
+    if(lite && light.shadow.map) {
+      light.shadow.map.dispose();
+      light.shadow.map=null;
+    }
+    if(wild) {
+      if(lite || quality==='Lite') {
+        if(!studio) {smallParts(truck.root,!lite);wheels(lite);}
+        pass.setLite(lite,phone);
+        direct(lite);
+      }
+      renderer.toneMapping=lite?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;
+      if(high && !post)post=finishPass(renderer);
+      else renderer.setEffects(high?[post]:[]);
+      if(post)post.enabled=finishing;
+    }
+    quality=level;
+    window.renderStats.quality=level;
+    if(started)sizeView(draw);
+  }
+  function selectQuality(value) {
+    if(mode===value)return;
+    mode=value;
+    auto=mode==='Auto'?autoQuality():null;
+    applyLevel(auto?.level??mode);
+  }
   const audio=sound();
   const coords=params.get('free')?.split(',').map(Number);
   const fixed=!studio && coords?.length===6 && coords.every(Number.isFinite);
@@ -106,33 +139,38 @@ async function start() {
     mud?.tick(state);
   }
   const ground = buildGround();
-  await progress('Building terrain',65);
+  await checkpoint('Building terrain',86);
   pass=wild?buildPass(ground,u):makeTrack(ground);
   scene.add(pass);
+  await checkpoint('Preparing course',92);
   if (studio) {
     document.body.classList.add('studio');
     run = turntable(scene,camera,light);
+    selectQuality(choice.prefs.quality);
   } else {
     const data = params.has('replay') ? await loadReplay(params.get('replay')) : undefined;
     r=race(!!data || fixed);
     run=await createSession(pass.ground??ground,data,r.ready);
     if(!data && !fixed)ghost=bestGhost(truck,scene);
-    await progress('Warming up',90);
+    await checkpoint('Warming up',96);
+    if(wild && !capture && choice.prefs.quality==='Auto') {
+      // Queue the full materials while the loader is up. The first Auto
+      // promotion otherwise compiles the entire pass during a driving tick.
+      // Match the linear output of Balanced without allocating its buffers.
+      const target=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
+      renderer.setRenderTarget(target);
+      renderer.compile(scene,camera);
+      renderer.setRenderTarget(null);
+      target.dispose();
+    }
     ui=setupUI(run.recording,run.replay,capture,{
-      race:r,audio,dev:params.get('dev')==='1',
+      race:r,audio,choice,
+      silence(paused){audio.update(run.state,run.input,paused);},
+      dev:params.get('dev')==='1',
       settings(prefs) {
         shake=prefs.shake/100;
         audio.volume(prefs.volume/100);
-        if(quality!==prefs.quality) {
-          quality=prefs.quality;
-          light.castShadow=quality!=='Low';
-          if(wild) {
-            pass.plants.visible=quality!=='Low';
-            u.shade.value=+light.castShadow;
-            post.enabled=quality==='High';
-          }
-          if(started) resize();
-        }
+        selectQuality(prefs.quality);
       },
       restart() {
         r.start();
@@ -192,26 +230,30 @@ async function start() {
     meter.end();
     ui?.draw(state,input);
   }
-  function resize() {
+  function sizeView(draw) {
     const {clientWidth:w,clientHeight:h} = renderer.domElement;
-    // Keep high-DPI gameplay within the pixel budget of a 1440p capture.
-    const ratio=Math.min(devicePixelRatio,2,Math.max(1,Math.sqrt(3686400/(w*h))));
-    renderer.setPixelRatio(quality==='High'?ratio:quality==='Balanced'?Math.min(1,ratio):.75);
-    renderer.setSize(w,h,false);
+    if(!w || !h)return;
+    auto?.reset();
+    renderer.setDrawingBufferSize(w,h,pixelRatio(quality,devicePixelRatio,w,h,phone));
+    window.renderStats.width=renderer.domElement.width;
+    window.renderStats.height=renderer.domElement.height;
+    window.renderStats.dpr=devicePixelRatio;
+    window.renderStats.antialias=context.getContextAttributes()?.antialias;
     camera.aspect = w/h;
     if (studio) run.frameCamera(camera.aspect);
     else camera.fov = Math.max(55,Math.min(83,55/Math.sqrt(camera.aspect)));
     camera.updateProjectionMatrix();
-    render();
+    if(draw)render();
   }
+  function resize(){sizeView(true);}
   if(wild && !studio) {
     const layers=[
       ['Materials',on=>{u.detail.value=+on; scene.environmentIntensity=on?.77:0;}],
-      ['Shadows',on=>{light.castShadow=on; u.shade.value=+on;}],
+      ['Shadows',on=>{shadows=on; light.castShadow=on && quality!=='Lite'; u.shade.value=+on;}],
       ['Haze',on=>{u.haze.value=+on;}],
       ['Plants',on=>{pass.plants.visible=on; u.plants.value=+on;}],
       ['Spray',on=>{spray.points.visible=on;}],
-      ['Post effects',on=>{post.enabled=on;}]
+      ['Post effects',on=>{finishing=on; if(post)post.enabled=on;}]
     ];
     const disabled=params.get('off')??'';
     const enabled=layers.map(([,toggle],i)=>{
@@ -236,13 +278,13 @@ async function start() {
     });
   }
   window.addEventListener('resize',resize);
+  window.visualViewport?.addEventListener('resize',resize);
   resize();
   // Complete first-use shader work before releasing the race clock.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   notice.hidden=true;
   started=true;
-  window.renderStats.width=renderer.domElement.width;
-  window.renderStats.height=renderer.domElement.height;
+  progress('Ready',100);
   window.renderStats.loadMs=Math.round(performance.now());
   console.log('Black Pass ready',window.renderStats.loadMs,'ms');
 
@@ -259,7 +301,12 @@ async function start() {
     const stride=run.replay && params.get('bench')==='1'?clamp(Math.floor(+params.get('stride')),0,30):0;
     if(stride)window.renderStats.stride=stride;
     let last;
+    document.addEventListener('visibilitychange',()=>{last=undefined;auto?.reset();});
     function animate(now) {
+      if(auto && last!==undefined && r?.phase==='drive' && !run.replay?.done && !document.hidden) {
+        const next=auto.observe(now-last);
+        if(next)applyLevel(next,false);
+      }
       if(stride) {
         for(let i=0;i<stride;i++)run.advance(1/60,ui.sample,move);
       } else run.advance((now-(last ?? now))/1000,ui?.sample,move);
@@ -270,10 +317,3 @@ async function start() {
     requestAnimationFrame(animate);
   }
 }
-
-start().catch(error => {
-  const notice = document.getElementById('notice');
-  notice.hidden = false;
-  notice.textContent = 'Unable to start Black Pass. ' + error.message;
-  console.error(error);
-});

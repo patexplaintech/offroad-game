@@ -59,7 +59,7 @@ nav button:hover,nav button[aria-expanded=true] {background:#132022b8}
 .status {margin-top:5px}
 #cue {font-size:14px;background:#132022b8;border-left:3px solid var(--orange);border-radius:2px;padding:8px 13px}
 .replay .keys,.filming header,.filming footer,.filming #cue {display:none}
-#notice {background:linear-gradient(var(--orange),var(--orange)) left bottom/var(--loaded,5%) 3px no-repeat,#162022;padding:20px 32px}
+#notice {padding:20px 32px}
 @media (max-width:900px) {
   #cue {top:calc(var(--gap) + 58px)}
   .keys {gap:9px; align-items:flex-start; flex-direction:column}
@@ -126,4 +126,137 @@ h2 {margin:22px 0 18px;font:1000 italic clamp(60px,min(10.7vw,17vh),170px)/.84 A
   #screen {background:linear-gradient(0deg,#06100ffa 2%,#06100fc9 22%,transparent 54%)}
   .result #screen {background:linear-gradient(180deg,#06100fe3,transparent 44%)}
   #cue {top:calc(var(--gap) + 108px)}
+}
+
+/* The loader covers the HUD until the first complete frame is ready. */
+#loader,#rotate {
+  position:fixed;inset:0;z-index:5;background:#101d1d;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  text-align:center;padding:8vw;font-weight:600
+}
+#loader strong {font:900 italic 36px/.9 Arial,sans-serif;letter-spacing:-.055em;text-transform:uppercase}
+#loaded {width:min(320px,72vw);height:8px;accent-color:var(--orange);border:0}
+#loaded::-webkit-progress-bar {background:#435352;border-radius:4px}
+#loaded::-webkit-progress-value {background:var(--orange);border-radius:4px}
+#loadText {max-width:36ch}
+.touchOnly, #rotate, .touchOnly#pads {display:none}
+html,body {overscroll-behavior:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+body {height:100dvh}
+.touch {
+  --left:max(16px,env(safe-area-inset-left) + 10px);
+  --right:max(16px,env(safe-area-inset-right) + 10px);
+  --top:max(12px,env(safe-area-inset-top) + 6px);
+  --bottom:max(18px,env(safe-area-inset-bottom) + 8px);
+  --pad:clamp(68px,19dvh,94px);
+  --strip:clamp(158px,25vw,224px);
+  -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;
+}
+.touch button,.touch select,.touch input {touch-action:none}
+.touch svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.touch header {top:var(--top);left:var(--left);right:var(--right);align-items:flex-start}
+.touch .course {width:clamp(186px,31vw,260px)}
+.touch .route {flex-direction:row;align-items:center;white-space:nowrap}
+.touch h1 {font-size:16px}
+.touch .route span {font-size:10px;margin:0;letter-spacing:.015em}
+.touch .stage {font-size:10px;margin-top:4px}
+.touch .rail {margin-top:5px}
+.touch .stage #timer {font-size:14px}
+.touch nav button,.touch #pads button {
+  display:flex;justify-content:center;align-items:center;
+  color:#fff;background:rgb(10 24 26 / 69%);border:1px solid #fff6;
+  box-shadow:0 2px 7px #06161740,inset 0 1px #fff1;border-radius:14px;
+  font-weight:700;min-width:46px;min-height:46px;padding:0 10px;
+}
+.touch nav {gap:8px}
+.touch nav button {border-radius:50%;padding:0;text-shadow:none}
+.touch #recover {padding:0 14px;border-radius:24px;gap:7px}
+.touch #recover svg {width:18px}
+.touch nav button:active,.touch #mute[aria-pressed=true] {color:var(--orange);border-color:currentColor}
+.touch #pause svg {display:block}
+.touch #pause span,.touch #pause kbd,.touch #muted,.touch #keys,.touch #tips,.touch #toggle,.touch #save,
+.touch #mute[aria-pressed=false] .cross,.touch #mute[aria-pressed=true] .waves {display:none}
+.touch footer {left:var(--left);bottom:calc(var(--bottom) + var(--pad) + 10px)}
+.touch .dash {transform:none;min-width:112px;padding:0 6px}
+.touch #speed {font-size:32px}
+.touch .speed span {margin-top:11px;font-size:11px}
+.touch #gear {font-size:12px;width:19px;line-height:19px}
+.touch .status {font-size:10px;margin-top:2px}
+.touch .status:has(#mode:empty) {display:none}
+.touch #cue {width:max-content;top:calc(var(--top) + 52px);font-size:12px;padding:6px 10px}
+.touch #countdown {font-size:clamp(50px,18dvh,90px);top:24%}
+.touch:not(.menu,.studio,.filming) #pads {
+  position:fixed;display:flex;pointer-events:none;justify-content:space-between;align-items:flex-end;
+  bottom:var(--bottom);left:var(--left);right:var(--right);z-index:1;
+}
+.touch.replay #pads,.touch.replay #recover {pointer-events:none}
+.touch #pads button {gap:4px;flex-direction:column;font-size:11px;text-transform:uppercase;letter-spacing:.075em}
+.touch.replay #pads button {pointer-events:none}
+.touch #pads #steer {
+  width:var(--strip);height:var(--pad);border-radius:50px;flex-direction:row;
+  justify-content:space-between;padding:0 12px;position:relative;background:rgb(8 21 22 / 58%);
+}
+.touch #steer>svg {height:25px;stroke-width:3}
+#steer span {
+  position:absolute;left:50%;top:50%;height:80%;aspect-ratio:1;border-radius:50%;
+  display:grid;place-items:center;pointer-events:none;background:#344347ed;border:1px solid #ffffff85;
+  transform:translate(calc(-50% + var(--turn,0) * (var(--strip) * .5 - var(--pad) * .5)),-50%);
+}
+.touch #steer span svg {width:63%;height:63%;transform:rotate(calc(95deg * var(--turn,0)))}
+#pedals {display:grid;align-items:end;grid-template-columns:var(--pad) var(--pad);gap:10px}
+.touch #pads #handbrake {grid-column:span 2;flex-direction:row;gap:8px;border-radius:26px;min-height:46px}
+.touch #pads #brake {height:var(--pad)}
+.touch #brake svg {width:32px;height:24px}
+.touch #pads #throttle {height:calc(var(--pad) * 1.14);background:#e76316db;border-color:#ffbf84}
+.touch #throttle svg {width:28px;height:36px}
+.touch #pads button.pressed:not(#steer),.touch #pads #throttle.pressed,.touch #steer.pressed span {
+  background:#ff9c4f;color:#141d1e;border-color:white;box-shadow:0 0 0 3px #ff852e70
+}
+.touch #screen {
+  padding:var(--top) calc(var(--right) + 2vw) var(--bottom) calc(var(--left) + 2vw);
+  align-items:center;overflow:hidden;
+  background:linear-gradient(90deg,#06100ff0,#0a171aa8 32%,transparent 69%);
+}
+.touch #card,.touch.result #card {margin:auto 0;max-width:100%}
+.touch h2 {font-size:clamp(40px,min(9vw,16dvh),122px);margin:4dvh 0}
+.touch h2 br {display:block}
+.touch #summary {font-size:13px;margin:12px 0}
+.touch #eyebrow,.touch #splits {font-size:11px}
+.touch #splits {display:flex;max-width:270px;white-space:pre-line;line-height:1.9}
+.touch .actions {gap:8px;margin:14px 0}
+.touch .actions button {font-size:14px;min-height:46px;padding:10px 17px}
+.touch .actions #go {min-width:130px}
+.touch #touchTips {display:block;font-size:12px;color:#f0f3ec}
+.touch.result #touchTips {display:none}
+.touch #options {
+  position:absolute;right:calc(var(--right) + 2vw);top:50%;transform:translateY(-50%);
+  width:clamp(240px,39vw,340px);margin:0;padding:14px 18px;background:#101d1df5;
+  border:1px solid #ffffff45;border-radius:12px
+}
+.touch #options label {margin:0;min-height:52px}
+.touch #options select {font-size:16px;background:#33423f;color:white;border:0;border-radius:6px;padding:0 6px}
+.touch #options input,.touch #options select {height:44px}
+.touch #card:has(#options:not([hidden])) {max-width:calc(100% - clamp(250px,41vw,360px))}
+.touch #card:has(#options:not([hidden])) #touchTips {display:none}
+.touch #card:has(#options:not([hidden])) #settingsButton {border-color:var(--orange)}
+@media(max-width:760px) {
+  .touch .actions:has(#again:not([hidden])) {
+    display:grid;grid-template-columns:1fr 1fr;width:min(230px,100%);
+  }
+  .touch .actions #go {grid-column:1/-1}
+  .touch .actions :is(#again,#settingsButton) {justify-content:center}
+}
+@media(max-height:340px), (max-width:650px) {
+  .touch h2 br {display:none}
+  .touch h2 {font-size:clamp(32px,7.6vw,47px);margin:10px 0}
+  .touch .actions {margin:8px 0}
+  .touch .actions button {padding:8px 10px}
+  .touch .actions #go {min-width:112px}
+  .touch #touchTips {display:none}
+  .touch #pads #handbrake {min-height:44px}
+  .touch #card:has(#options:not([hidden])) #summary {display:none}
+  .touch #card:has(#options:not([hidden])) h2 {font-size:32px}
+}
+@media(orientation:portrait) {
+  .touch:not(.failed) #rotate {display:flex;z-index:6;font-size:18px}
+  .touch #rotate svg {width:64px;height:64px;stroke:var(--orange)}
 }

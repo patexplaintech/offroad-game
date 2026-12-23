@@ -125,11 +125,15 @@ export function landscapeMaterial(uniforms,kind,code='',finish='',vertex='') {
       ${finish}
       float air=1.-exp(-.00285*max(0.,dist-12.));
       float valley=exp(-.053*max(worldPt.y+12.,0.));
+      #ifdef BP_LITE
+      float veil=valley*(1.-exp(-.007*max(0.,dist-28.)));
+      #else
       float wisp=texture2D(grains,worldPt.xz*.0023+worldPt.y*vec2(.005,.029)).r;
       float vapor=smoothstep(.13,.74,wisp)*exp(-abs(worldPt.y+9.)*.095);
       valley+=vapor*.6;
       float veil=valley*(1.-exp(-.006*max(0.,dist-28.)));
       veil*=.88+.24*wisp;
+      #endif
       float lightward=pow(max(0.,dot(ray,sunDir)),6.);
       vec3 mist=mix(vec3(.276,.416,.55),vec3(1.06,.693,.338),lightward);
       outgoingLight=mix(outgoingLight,mist,haze*clamp(air*.72+veil*.61,0.,.96));

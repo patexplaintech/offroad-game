@@ -64,11 +64,11 @@ export function makeTruck() {
 }
 
 // The loader is optional so a failed import or asset still leaves a drivable truck.
-export async function loadTruck(box = false) {
+export async function loadTruck(box = false, progress) {
   if (box) return makeTruck();
   try {
     const {GLTFLoader} = await import('./vendor/three/addons/loaders/GLTFLoader.js');
-    const gltf = await new GLTFLoader().loadAsync(new URL('./assets/truck.glb',import.meta.url).href);
+    const gltf = await new GLTFLoader().loadAsync(new URL('./assets/truck.glb',import.meta.url).href,progress);
     return rigTruck(gltf.scene);
   } catch (error) {
     console.warn('Could not load assets/truck.glb. Using the box truck.',error);
@@ -223,5 +223,51 @@ export function bestGhost(source,scene) {
     if(ghost) ghost.update({position:p,rotation:q,steer:a[7]+k*(b[7]-a[7]),
       wheels:state.wheels.map(w=>({...w,length:.427,spin:a[8]+k*(b[8]-a[8])}))},false);
     else {root.position.copy(p);root.quaternion.copy(q);}
+  };
+}
+
+// These small parts sit behind the body and hubs at chase-camera distances.
+// Keep their animation and all wheel pivots live across level changes.
+export function smallParts(root,visible) {
+  root.traverse(o=>{
+    if(/^(Spring_|Damper_|Shaft_|Link_|SteeringWheel$)/.test(o.name))o.visible=visible;
+  });
+}
+
+// The wheel primitives share each hub's local frame. Batch the eight finishes
+// into a single vertex-coloured draw per moving wheel on the phone.
+export function wheelDetail(root) {
+  const hubs=[];
+  let material;
+  function batch(wheel) {
+    const positions=[],normals=[],colors=[],indices=[];
+    for(const {geometry,material} of wheel.children) {
+      const {position,normal}=geometry.attributes;
+      const start=positions.length/3;
+      positions.push(...position.array);
+      normals.push(...normal.array);
+      for(let i=0;i<position.count;i++)material.color.toArray(colors,colors.length);
+      for(const index of geometry.index.array)indices.push(start+index);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geo.setIndex(indices);
+    material??=new THREE.MeshLambertMaterial({vertexColors:true});
+    const merged=new THREE.Mesh(geo,material);
+    wheel.add(merged);
+    hubs.push([wheel,merged]);
+  }
+  return lite=>{
+    if(!hubs.length && lite) {
+      for(const key of ['FL','FR','RL','RR']) {
+        const wheel=root.getObjectByName('Wheel_'+key);
+        if(wheel)batch(wheel);
+      }
+    }
+    for(const [wheel,merged] of hubs) {
+      for(const child of wheel.children)child.visible=(child===merged)===lite;
+    }
   };
 }

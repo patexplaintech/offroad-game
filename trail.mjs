@@ -34,6 +34,11 @@ export const trail = `
   float pebble=smoothstep(.58,.78,gravel.g*.64+gravel.b*.36)*(1.-rut*.73);
   float level=.37*basin.r+.34*earth.r+.18*earth.g+.11*gravel.r;
   float wet=level+.14*rut+.09*mud-.17*verge;
+  #ifdef BP_PHONE
+  // A narrow muddy tyre groove should darken with moisture without
+  // becoming a mirror along its entire length. Pool in broad hollows.
+  wet-=.14*rut*mud;
+  #endif
   float water=smoothstep(.691,.719,wet+.38*ford);
   float sheen=smoothstep(.42,.71,wet);
   float clay=clamp(.32+.78*mud+.66*(basin.r-.5)+rut*.31+.28*(earth.r-.5),0.,1.);
@@ -65,8 +70,14 @@ export const wetFinish = `
   float shallow=1.-clamp(dot(-ray,bumpy),0.,1.);
   float fresnel=.046+.89*pow(shallow,4.);
   float glint=pow(max(dot(reflected,sunDir),0.),48.+water*270.);
-  vec3 reflection=sky(normalize(vec3(reflected.x,abs(reflected.y),reflected.z)));
   float spec=(.048+.27*sheen+.81*water);
+  #ifdef BP_PHONE
+  // Diffuse sky on rough puddles, without the sharp reflected solar disc.
+  vec3 reflection=mix(vec3(.68,.71,.73),vec3(.16,.32,.48),abs(reflected.y));
+  spec*=1.-.82*mud;
+  #else
+  vec3 reflection=sky(normalize(vec3(reflected.x,abs(reflected.y),reflected.z)));
+  #endif
   float visibility=.29+.71*smoothstep(.02,.19,reflected.y);
   // Open sky fills the cut even in direct shadow. Retain albedo, ruts and
   // contact occlusion, with a little more diffuse sky reflected by wet grit.

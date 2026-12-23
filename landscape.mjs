@@ -1,3 +1,4 @@
+import {sceneryDetail} from './lite.mjs';
 import {guides} from './markers.mjs';
 import {geology,bankPoint,catchment,exposure} from './geology.mjs';
 import {trail,wetFinish} from './trail.mjs';
@@ -67,6 +68,7 @@ function mountains(group,u) {
     return [x,-65+h*t,z,v*.81,v,v*.98];
   },mat);
   group.add(skyline);
+  return [[spurs,165,145],[skyline,230,320]];
 }
 
 // Keep the original road triangles and use distance/offset as material coordinates.
@@ -101,7 +103,7 @@ export function buildPass(ground,u) {
   group.add(bottom);
   const route=ribbon(group,ground,u);
   const banks=[],cuts=[];
-  mountains(group,u);
+  const ridges=mountains(group,u);
   const mat=landscapeMaterial(u,'slopes',`
     vec2 cut=vec2(worldPt.x-.73*worldPt.z,worldPt.y);
     vec4 n=mix(texture2D(grains,worldPt.xz*.062),texture2D(grains,cut*.085),1.-abs(wn.y));
@@ -157,6 +159,7 @@ export function buildPass(ground,u) {
   water.receiveShadow=true;
   group.add(water);
   group.plants=geology(group,u);
+  group.setLite=sceneryDetail(group,[route,...banks],ridges);
   return group;
 }
 

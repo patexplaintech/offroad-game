@@ -1,3 +1,4 @@
+import {touchControls} from './touch.mjs';
 import { controls, defaults, REST, HZ } from './physics.mjs';
 import {clock} from './race.mjs';
 import { BEND, LENGTH, clamp, sections } from './terrain.mjs';
@@ -7,7 +8,13 @@ const driving = new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','Arro
 
 export function setupUI(recording, replay, capture, game) {
   const held = new Set(), ranges = {}, meters = [];
-  let recover = false, changes;
+  let recover = false, changes, touch, touchReset=false;
+  const isTouch=()=>document.body?.classList.contains?.('touch');
+  function release() {
+    held.clear();
+    recover=touchReset=false;
+    touch?.clear();
+  }
   const panel = get('panel');
   const r=game?.race;
   // The standalone tuning harness has no race. The game opts in via its URL.
@@ -16,11 +23,15 @@ export function setupUI(recording, replay, capture, game) {
   panel.hidden=true;
   if(game) {
     const options=get('options');
-    const prefs={quality:'High',volume:60,shake:35};
-    try {Object.assign(prefs,JSON.parse(localStorage.getItem('black-pass.settings')));} catch {}
+    const {prefs,forced}=game.choice??{prefs:{quality:'High',volume:60,shake:35}};
+    get('quality').disabled=!!forced;
     function change() {
       game.settings(prefs);
-      try {localStorage.setItem('black-pass.settings',JSON.stringify(prefs));} catch {}
+      try {
+        const saved={...prefs};
+        if(forced)saved.quality=JSON.parse(localStorage.getItem('black-pass.settings'))?.quality;
+        localStorage.setItem('black-pass.settings',JSON.stringify(saved));
+      } catch {}
     }
     for(const key of Object.keys(prefs)) {
       const el=get(key);
@@ -29,31 +40,63 @@ export function setupUI(recording, replay, capture, game) {
       el.oninput=()=>{prefs[key]=key==='quality'?el.value:el.valueAsNumber;change();};
     }
     game.settings(prefs);
-    get('settingsButton').onclick=()=>options.hidden=!options.hidden;
-    function pause() {options.hidden=true;r.pause();held.clear();recover=false;}
+    function showOptions(open) {
+      options.hidden=!open;
+      get('settingsButton').setAttribute('aria-expanded',String(open));
+    }
+    get('settingsButton').onclick=()=>showOptions(options.hidden);
+    function pause() {
+      showOptions(false);
+      r.pause();release();
+      game.silence?.(r.phase==='pause');
+    }
     function start() {
       if(r.phase==='pause') {pause();return;}
       if(replay) {location.reload();return;}
-      options.hidden=true;
-      changes=undefined;recover=false;held.clear();
+      showOptions(false);
+      changes=undefined;release();
       for(const key in defaults)showValue(key,defaults[key]);
       game.restart();
     }
     get('go').onclick=start;
     get('pause').onclick=pause;
+    get('recover').onclick=()=>{
+      if(!replay && !held.size && r.phase==='drive')touchReset=true;
+    };
+    function mute() {
+      const muted=game.audio.mute();
+      get('muted').hidden=!muted;
+      get('mute').setAttribute('aria-pressed',String(muted));
+      get('mute').setAttribute('aria-label',muted?'Unmute':'Mute');
+    }
+    get('mute').onclick=mute;
+    if(get('steer').addEventListener) {
+      touch=touchControls(get,()=>!replay && ['drive','count'].includes(r.phase));
+    }
     get('again').onclick=()=>{r.phase='title';start();};
     get('export').onclick=()=>get('save').click();
     window.addEventListener('click',game.audio.unlock);
     window.addEventListener('keydown',e=>{
       if(e.ctrlKey || e.metaKey || e.altKey || e.repeat)return;
       game.audio.unlock();
-      if(e.code==='KeyM')get('muted').hidden=!game.audio.mute();
+      if(e.code==='KeyM')mute();
       if(e.code==='Escape')pause();
-      if(e.code==='Enter' && e.target.tagName!=='BUTTON' && ['title','pause','finish'].includes(r.phase))start();
+      if(e.code==='Enter' && !['BUTTON','SELECT','INPUT'].includes(e.target.tagName)
+        && ['title','pause','finish'].includes(r.phase))start();
     });
-    window.addEventListener('blur',()=>{
-      if(!capture && !replay && ['drive','count'].includes(r.phase))pause();
+    function interrupt() {
+      release();
+      if(!capture && (!replay || isTouch()) && ['drive','count'].includes(r.phase))pause();
+    }
+    window.addEventListener('blur',interrupt);
+    window.addEventListener('pagehide',interrupt);
+    document.addEventListener?.('visibilitychange',()=>{if(document.hidden)interrupt();});
+    window.addEventListener('resize',()=>{
+      if(!isTouch())return;
+      if(window.innerHeight>window.innerWidth)interrupt();
+      else release();
     });
+    window.addEventListener('orientationchange',release);
   }
   function toggle() {
     if(!dev)return;
@@ -66,11 +109,12 @@ export function setupUI(recording, replay, capture, game) {
     if (event.code === 'KeyP' && !event.repeat) toggle();
     if (!driving.has(event.code) || replay || r && !['drive','count'].includes(r.phase)) return;
     event.preventDefault();
+    touchReset=false;
     held.add(event.code);
     if (event.code === 'KeyR' && !event.repeat) recover = true;
   });
   window.addEventListener('keyup', event => held.delete(event.code));
-  window.addEventListener('blur', () => held.clear());
+  if(!game)window.addEventListener('blur',release);
   function sample() {
     const axis = (a,b) => Number(held.has(a) || held.has(b));
     const input = {
@@ -78,6 +122,11 @@ export function setupUI(recording, replay, capture, game) {
       steer: axis('KeyD','ArrowRight') - axis('KeyA','ArrowLeft'),
       handbrake: held.has('Space'), reset:recover, tune:changes
     };
+    if(!held.size && touch && !replay) {
+      Object.assign(input,touch.sample());
+      input.reset=recover || touchReset;
+    }
+    touchReset=false;
     recover = false;
     changes = undefined;
     return input;
@@ -148,7 +197,7 @@ export function setupUI(recording, replay, capture, game) {
         if(get('headline').innerHTML!==name)get('headline').innerHTML=name;
         get('eyebrow').textContent=result?(r.record?'New best time':'Finish  /  Black Pass'):paused?'Black Pass  /  Time trial':'Time trial   /   2.00 km';
         get('summary').textContent=r.best?'Personal best   '+clock(r.best.time)+(title?'   ·   Ghost on':''):result?'2.00 km   ·   Ridge summit':'Moss valley to the summit';
-        get('splits').textContent=result?r.splits.map((t,i)=>'CP'+(i+1)+'  '+clock(t)).join('  ·  '):'';
+        get('splits').textContent=result?r.splits.map((t,i)=>'CP'+(i+1)+'  '+clock(t)).join(isTouch()?'\n':'  ·  '):'';
         get('go').textContent=paused?'Resume':replay?'Replay again':result?'Run again':'Start run';
         get('again').hidden=!paused;
         get('export').hidden=!dev || !result || !!replay;
@@ -171,6 +220,7 @@ export function setupUI(recording, replay, capture, game) {
     }
     if(r?.phase==='finish' || s>LENGTH-20)cue='';
     if(r?.phase==='drive' && r.stalled && !replay?.done)cue='Press R to recover';
+    if(isTouch())cue=cue.replace('Press R to recover','Tap Recover').replace('R to recover','Tap Recover');
     get('cue').textContent = cue;
     get('cue').hidden = !cue;
     if (!panel.hidden) {

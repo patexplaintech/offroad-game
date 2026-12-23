@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#101d1d">
+  <meta name="description" content="Drive an orange offroad truck up Black Pass, a wet 2 km volcanic mountain time trial with basalt hairpins, mud and a flooded ford.">
   <title>Black Pass</title>
   <link rel="stylesheet" href="./ui.css">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <script type="importmap">
     {"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}
   </script>
@@ -19,7 +21,13 @@
       <div class="route stage"><b id="stage"></b><span id="timer"></span></div>
     </section>
     <nav>
-      <button id="pause"><kbd>Esc</kbd> Pause</button>
+      <button id="recover" class="touchOnly" aria-label="Recover truck">
+        <svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Recover
+      </button>
+      <button id="mute" class="touchOnly" aria-label="Mute" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg>
+      </button>
+      <button id="pause" aria-label="Pause"><kbd>Esc</kbd><span>Pause</span><svg class="touchOnly" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
       <button id="save" hidden title="Download recorded inputs as JSON">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>
         Save run
@@ -45,6 +53,18 @@
       <span><kbd>R</kbd> Recover</span>
     </section>
   </footer>
+  <section id="pads" class="touchOnly" aria-label="Driving controls">
+    <button id="steer" aria-label="Slide left or right to steer">
+      <svg viewBox="0 0 20 24"><path d="m15 3-10 9 10 9"/></svg>
+      <span><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13"/><path d="M3 14q13-5 26 0M4 16q10 0 10 13m4 0q0-13 10-13"/><circle cx="16" cy="16" r="2"/></svg></span>
+      <svg viewBox="0 0 20 24"><path d="m5 3 10 9-10 9"/></svg>
+    </button>
+    <div id="pedals">
+      <button id="handbrake"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M4 5q-6 7 0 14M20 5q6 7 0 14M12 8v5m0 2v1"/></svg>Handbrake</button>
+      <button id="brake" aria-label="Brake and reverse"><svg viewBox="0 0 32 24"><rect x="2" y="4" width="28" height="16" rx="4"/><path d="m7 10 4 4 5-4 5 4 4-4"/></svg>Brake</button>
+      <button id="throttle" aria-label="Throttle"><svg viewBox="0 0 28 36"><rect x="4" y="2" width="20" height="32" rx="5"/><path d="m9 16 5-5 5 5m-10 8 5-5 5 5"/></svg>Gas</button>
+    </div>
+  </section>
   <section id="screen" hidden>
     <div id="card">
       <div id="eyebrow">TIME TRIAL &nbsp; / &nbsp; 2.00 KM</div>
@@ -55,19 +75,29 @@
         <button id="go">Start run</button>
         <button id="export" hidden>Save run</button>
         <button id="again">Restart</button>
-        <button id="settingsButton">Settings</button>
+        <button id="settingsButton" aria-expanded="false" aria-controls="options">Settings</button>
       </div>
       <div id="options" hidden>
-        <label>Graphics <select id="quality"><option>High</option><option>Balanced</option><option>Low</option></select></label>
+        <label>Graphics <select id="quality"><option>Auto</option><option>Lite</option><option>Balanced</option><option>High</option></select></label>
         <label>Volume <input type="range" min="0" max="100" value="60" id="volume"></label>
         <label>Camera shake <input type="range" min="0" max="100" value="35" id="shake"></label>
       </div>
+      <div class="touchOnly" id="touchTips">Slide to steer · Hold brake to reverse</div>
       <div id="tips"><kbd>WASD</kbd> Drive &nbsp; <kbd>Space</kbd> Handbrake &nbsp; <kbd>M</kbd> Mute</div>
     </div>
   </section>
   <div id="countdown" hidden></div>
   <div id="muted" hidden>Muted · M</div>
-  <div id="notice" role="status">Black Pass · Loading…</div>
-  <script type="module" src="./main.mjs"></script>
+  <div id="notice" role="status" hidden></div>
+  <div id="loader" role="status">
+    <strong>Black Pass</strong>
+    <progress id="loaded" max="100" value="0" aria-label="Loading game"></progress>
+    <span id="loadText">Loading engine…</span>
+  </div>
+  <div id="rotate" class="touchOnly">
+    <svg viewBox="0 0 56 56"><rect x="4" y="19" width="48" height="27" rx="5"/><path d="M45 30v5M12 13Q21-1 37 9m-1-7 2 8-9 1"/></svg>
+    Turn your phone sideways
+  </div>
+  <script type="module" src="./boot.mjs"></script>
 </body>
 </html>

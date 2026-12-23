@@ -12,7 +12,7 @@ export function guides(u,ground) {
     o.rotation.set(pitch,-p.angle+yaw,tilt,'YXZ');
     o.scale.set(w,h,l);
     o.updateMatrix();
-    parts.push([o.matrix.clone(),new T.Color(tint)]);
+    parts.push([o.matrix.clone(),new T.Color(tint),s]);
   }
   for(let s=0;s<LENGTH;s+=15) for(const sign of flood(s)>.4?[-1,1]:[1]) {
     const d=sign*(width(s)+.18);
@@ -88,6 +88,7 @@ export function guides(u,ground) {
   cube.setAttribute('color',new T.BufferAttribute(new Float32Array(cube.attributes.position.count*3).fill(1),3));
   const mesh=new T.InstancedMesh(cube,m,parts.length);
   parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
+  mesh.userData.stations=Float32Array.from(parts,part=>part[2]);
   mesh.castShadow=mesh.receiveShadow=true;
   return mesh;
 }
