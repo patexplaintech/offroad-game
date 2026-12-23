@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "hz": 60,
+  "ticks": 1046,
+  "changes": [
+    {
+      "tick": 0,
+      "drive": 1,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 160,
+      "drive": 0,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 225,
+      "drive": 1,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 470,
+      "drive": -1,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 508,
+      "drive": 0,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 539,
+      "drive": 0,
+      "steer": 1,
+      "handbrake": false
+    },
+    {
+      "tick": 627,
+      "drive": 0,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 645,
+      "drive": 1,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 720,
+      "drive": 0,
+      "steer": 0,
+      "handbrake": false
+    },
+    {
+      "tick": 879,
+      "drive": 1,
+      "steer": 0,
+      "handbrake": false
+    }
+  ]
+}

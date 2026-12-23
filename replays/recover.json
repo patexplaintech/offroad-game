@@ -1,0 +1,9 @@
+{
+  "version": 1, "hz": 60, "ticks": 620,
+  "changes": [
+    {"tick": 0, "drive": 1, "steer": 0, "handbrake": false},
+    {"tick": 61, "drive": 1, "steer": 1, "handbrake": false},
+    {"tick": 400, "drive": -1, "steer": 0, "handbrake": false},
+    {"tick": 490, "drive": 0, "steer": 0, "handbrake": false, "reset": true}
+  ]
+}

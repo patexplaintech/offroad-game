@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Black Pass</title>
+  <link rel="stylesheet" href="./ui.css">
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}
+  </script>
+</head>
+<body>
+  <canvas id="view" aria-label="Black Pass driving game"></canvas>
+  <header>
+    <section class="course">
+      <div class="route"><h1>Black Pass</h1><span><b id="distance">0</b> / 2000 m</span></div>
+      <div class="rail"><div id="progress"></div></div>
+      <div class="route stage"><b id="stage"></b><span id="timer"></span></div>
+    </section>
+    <nav>
+      <button id="pause"><kbd>Esc</kbd> Pause</button>
+      <button id="save" hidden title="Download recorded inputs as JSON">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>
+        Save run
+      </button>
+      <button id="toggle" hidden aria-expanded="false" aria-controls="panel"><kbd>P</kbd> Tuning</button>
+    </nav>
+  </header>
+  <div id="cue" role="status" hidden></div>
+  <aside id="panel" hidden>
+    <div class="row"><strong>Truck setup</strong><button id="defaults">Reset values</button></div>
+    <div id="sliders"></div>
+    <div class="row telemetry"><span id="roll"></span><span id="contacts"></span></div>
+    <div id="travel"></div>
+  </aside>
+  <footer>
+    <section class="dash">
+      <div class="speed"><b id="speed">0</b><span>km/h</span><b id="gear">N</b></div>
+      <div class="row status"><span id="surface">Rock</span><span id="mode"></span></div>
+    </section>
+    <section class="keys" id="keys">
+      <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> Drive</span>
+      <span><kbd>Space</kbd> Handbrake</span>
+      <span><kbd>R</kbd> Recover</span>
+    </section>
+  </footer>
+  <section id="screen" hidden>
+    <div id="card">
+      <div id="eyebrow">TIME TRIAL &nbsp; / &nbsp; 2.00 KM</div>
+      <h2 id="headline">Black<br>Pass</h2>
+      <p id="summary"></p>
+      <div id="splits"></div>
+      <div class="actions">
+        <button id="go">Start run</button>
+        <button id="export" hidden>Save run</button>
+        <button id="again">Restart</button>
+        <button id="settingsButton">Settings</button>
+      </div>
+      <div id="options" hidden>
+        <label>Graphics <select id="quality"><option>High</option><option>Balanced</option><option>Low</option></select></label>
+        <label>Volume <input type="range" min="0" max="100" value="60" id="volume"></label>
+        <label>Camera shake <input type="range" min="0" max="100" value="35" id="shake"></label>
+      </div>
+      <div id="tips"><kbd>WASD</kbd> Drive &nbsp; <kbd>Space</kbd> Handbrake &nbsp; <kbd>M</kbd> Mute</div>
+    </div>
+  </section>
+  <div id="countdown" hidden></div>
+  <div id="muted" hidden>Muted · M</div>
+  <div id="notice" role="status">Black Pass · Loading…</div>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
